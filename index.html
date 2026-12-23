@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kirana Store Inventory &amp; GST Billing</title>
+  <style>
+    :root { --teal: #0f766e; --teal-dark: #115e59; --amber: #d97706; --red: #dc2626; --bg: #f1f5f9; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: var(--bg); color: #0f172a; }
+    header { background: var(--teal); color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+    header h1 { margin: 0; font-size: 20px; }
+    .container { max-width: 1260px; margin: 20px auto; padding: 0 16px; display: grid; grid-template-columns: 1.85fr 1fr; gap: 18px; }
+    .card { background: #fff; border-radius: 10px; padding: 16px; box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08); margin-bottom: 16px; }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+    h2 { margin: 0; font-size: 16px; color: var(--teal-dark); }
+    .clock { font-size: 11px; font-weight: 600; color: #475569; background: #f1f5f9; padding: 4px 10px; border-radius: 999px; }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    input, select { padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; }
+    button { border: none; border-radius: 6px; padding: 7px 11px; font-size: 13px; font-weight: 600; cursor: pointer; color: #fff; background: var(--teal); }
+    button:hover { background: var(--teal-dark); }
+    .btn-amber { background: var(--amber); }
+    .btn-red { background: var(--red); }
+    .btn-ghost { background: #e2e8f0; color: #0f172a; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: left; font-size: 13px; }
+    th { background: #f8fafc; color: #334155; }
+    .right { text-align: right; }
+    .center { text-align: center; }
+    .low { color: var(--red); font-weight: 700; }
+    .summary-row { display: flex; justify-content: space-between; margin: 6px 0; font-size: 14px; }
+    .grand { font-size: 18px; font-weight: 700; color: var(--teal); border-top: 1px solid #cbd5e1; padding-top: 8px; }
+    .msg { margin-top: 8px; font-size: 13px; color: var(--red); min-height: 18px; }
+    @media (max-width: 920px) { .container { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Kirana Store Inventory &amp; GST Billing</h1>
+    <span id="mode-badge">SQLite Offline Mode</span>
+  </header>
+
+  <div class="container">
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <h2>Product Catalog &amp; Stock</h2>
+        </div>
+        <div class="toolbar">
+          <input id="search" type="text" placeholder="Search item or category..." oninput="loadProducts()" style="flex:1; min-width:180px;" />
+          <select id="category-filter" onchange="loadProducts()">
+            <option value="ALL">All Categories</option>
+          </select>
+          <button class="btn-ghost" onclick="clearFilters()">Clear</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Item</th><th>Category</th><th class="right">Price</th><th class="center">GST</th><th class="center">Stock</th><th class="center">Actions</th></tr>
+            </thead>
+            <tbody id="products-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Add New Product</h2></div>
+        <div class="toolbar">
+          <input id="p-emoji" type="text" value="🛒" maxlength="4" style="width:52px; text-align:center;" />
+          <input id="p-name" type="text" placeholder="Item name" style="flex:2; min-width:150px;" />
+          <input id="p-cat" type="text" value="Staples" placeholder="Category" style="width:120px;" />
+          <input id="p-price" type="number" step="0.01" min="0" placeholder="Price ₹" style="width:95px;" />
+          <select id="p-gst">
+            <option value="0">0% GST</option>
+            <option value="5">5% GST</option>
+            <option value="12">12% GST</option>
+            <option value="18">18% GST</option>
+          </select>
+          <input id="p-stock" type="number" min="0" value="20" placeholder="Stock" style="width:80px;" />
+          <button onclick="addProduct()">Save Item</button>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <h2>Billing Cart</h2>
+          <span id="live-clock" class="clock"></span>
+        </div>
+        <div class="toolbar">
+          <input id="customer" type="text" value="Walk-in Customer" placeholder="Customer Name" style="flex:1; min-width:140px;" />
+          <select id="payment-mode">
+            <option value="Cash">💵 Cash</option>
+            <option value="Online (UPI)">📱 Online (UPI)</option>
+          </select>
+        </div>
+        <table>
+          <thead><tr><th>Item</th><th class="center">Qty</th><th class="right">Amount</th><th></th></tr></thead>
+          <tbody id="cart-body"></tbody>
+        </table>
+        <div style="margin-top:12px;">
+          <div class="summary-row"><span>Subtotal</span><span>₹<span id="subtotal">0.00</span></span></div>
+          <div class="summary-row"><span>CGST</span><span>₹<span id="cgst">0.00</span></span></div>
+          <div class="summary-row"><span>SGST</span><span>₹<span id="sgst">0.00</span></span></div>
+          <div class="summary-row grand"><span>Grand Total</span><span>₹<span id="grand">0.00</span></span></div>
+        </div>
+        <button onclick="checkout()" style="width:100%; padding:11px; margin-top:10px; font-size:15px;">Generate &amp; Print Tax Invoice</button>
+        <div id="msg" class="msg"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Recent Invoices</h2></div>
+        <table>
+          <thead><tr><th>#</th><th>Customer</th><th>Mode</th><th class="right">Total</th><th class="center">Bill</th></tr></thead>
+          <tbody id="invoices-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const USE_API = /^https?:$/.test(location.protocol);
+    const SEED_PRODUCTS = [
+      { id: 1, emoji: '🌾', name: 'Aashirvaad Atta 1kg', category: 'Staples', price: 54.00, gst_rate: 0, stock: 60 },
+      { id: 2, emoji: '🌾', name: 'Aashirvaad Atta 5kg', category: 'Staples', price: 240.00, gst_rate: 0, stock: 50 },
+      { id: 3, emoji: '🍚', name: 'Kolam Rice 1kg', category: 'Staples', price: 68.00, gst_rate: 0, stock: 45 },
+      { id: 4, emoji: '🌾', name: 'Poha (Flattened Rice) 1kg', category: 'Staples', price: 62.00, gst_rate: 0, stock: 38 },
+      { id: 5, emoji: '🟡', name: 'Besan (Gram Flour) 1kg', category: 'Staples', price: 96.00, gst_rate: 0, stock: 30 },
+      { id: 6, emoji: '🫘', name: 'Toor Dal 1kg', category: 'Pulses', price: 165.00, gst_rate: 0, stock: 40 },
+      { id: 7, emoji: '🧂', name: 'Tata Salt 1kg', category: 'Staples', price: 28.00, gst_rate: 0, stock: 100 },
+      { id: 8, emoji: '🌻', name: 'Fortune Sunflower Oil 1L', category: 'Oil', price: 145.00, gst_rate: 5, stock: 60 },
+      { id: 9, emoji: '🍬', name: 'Sugar 1kg', category: 'Staples', price: 44.00, gst_rate: 5, stock: 80 },
+      { id: 10, emoji: '🍵', name: 'Red Label Tea 250g', category: 'Beverages', price: 140.00, gst_rate: 5, stock: 12 },
+      { id: 11, emoji: '🧈', name: 'Amul Butter 500g', category: 'Dairy', price: 275.00, gst_rate: 12, stock: 25 },
+      { id: 12, emoji: '🍜', name: 'Maggi Noodles 4-Pack', category: 'Snacks', price: 56.00, gst_rate: 12, stock: 70 },
+      { id: 13, emoji: '🧼', name: 'Dettol Soap 125g', category: 'Personal Care', price: 48.00, gst_rate: 18, stock: 9 },
+      { id: 14, emoji: '🪥', name: 'Colgate Toothpaste 200g', category: 'Personal Care', price: 115.00, gst_rate: 18, stock: 45 },
+      { id: 15, emoji: '🥥', name: 'Parachute Coconut Hair Oil 300ml', category: 'Personal Care', price: 132.00, gst_rate: 18, stock: 28 },
+      { id: 16, emoji: '🧺', name: 'Surf Excel Detergent 1kg', category: 'Household', price: 148.00, gst_rate: 18, stock: 34 },
+      { id: 17, emoji: '🍽️', name: 'Vim Dishwash Gel 500ml', category: 'Household', price: 108.00, gst_rate: 18, stock: 14 },
+      { id: 18, emoji: '🧹', name: 'Lizol Floor Cleaner 1L', category: 'Household', price: 198.00, gst_rate: 18, stock: 22 },
+      { id: 19, emoji: '🪔', name: 'Agarbatti / Pooja Dhoop Pack', category: 'Pooja', price: 65.00, gst_rate: 5, stock: 42 },
+      { id: 20, emoji: '🔥', name: 'Matchbox Bundle (10 pcs)', category: 'Household', price: 20.00, gst_rate: 12, stock: 55 },
+      { id: 21, emoji: '🧻', name: 'Facial Tissues / Sanitary Pack', category: 'Personal Care', price: 95.00, gst_rate: 12, stock: 11 }
+    ];
+
+    let allProducts = [];
+    let products = [];
+    let cart = [];
+
+    if (!USE_API) {
+      document.getElementById('mode-badge').textContent = 'Browser Preview Mode';
+    }
+
+    const loadLocal = (key, fallback) => {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : JSON.parse(JSON.stringify(fallback));
+      } catch {
+        return JSON.parse(JSON.stringify(fallback));
+      }
+    };
+    const saveLocal = (key, val) => {
+      try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
+    };
+
+    const fmt = n => Number(n || 0).toFixed(2);
+    const getISTTimestamp = () => new Date().toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: true
+    });
+
+    function updateLiveClock() {
+      document.getElementById('live-clock').textContent = getISTTimestamp() + ' IST';
+    }
+    updateLiveClock();
+    setInterval(updateLiveClock, 1000);
+
+    function clearFilters() {
+      document.getElementById('search').value = '';
+      document.getElementById('category-filter').value = 'ALL';
+      loadProducts();
+    }
+
+    function populateCategories(list) {
+      const select = document.getElementById('category-filter');
+      const current = select.value || 'ALL';
+      const cats = Array.from(new Set(list.map(p => p.category))).sort();
+      select.innerHTML = '<option value="ALL">All Categories</option>' +
+        cats.map(c => `<option value="${c}">${c}</option>`).join('');
+      select.value = cats.includes(current) ? current : 'ALL';
+    }
+
+    async function loadProducts() {
+      const q = document.getElementById('search').value.trim().toLowerCase();
+      const cat = document.getElementById('category-filter').value;
+
+      if (USE_API) {
+        try {
+          const allRes = await fetch('/api/products');
+          allProducts = await allRes.json();
+          const res = await fetch(`/api/products?q=${encodeURIComponent(q)}&category=${encodeURIComponent(cat)}`);
+          products = await res.json();
+        } catch (err) {
+          allProducts = loadLocal('kirana_pos_products', SEED_PRODUCTS);
+          products = allProducts.filter(p =>
+            (cat === 'ALL' || !cat || p.category === cat) &&
+            (!q || p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q))
+          );
+        }
+      } else {
+        allProducts = loadLocal('kirana_pos_products', SEED_PRODUCTS);
+        products = allProducts.filter(p =>
+          (cat === 'ALL' || !cat || p.category === cat) &&
+          (!q || p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q))
+        );
+      }
+
+      populateCategories(allProducts);
+      const body = document.getElementById('products-body');
+      body.innerHTML = products.map(p => `
+        <tr>
+          <td><strong>${p.emoji || '🛒'} ${p.name}</strong></td>
+          <td>${p.category}</td>
+          <td class="right">₹${fmt(p.price)}</td>
+          <td class="center">${p.gst_rate}%</td>
+          <td class="center ${p.stock < 15 ? 'low' : ''}">${p.stock}${p.stock < 15 ? ' (Low)' : ''}</td>
+          <td class="center" style="white-space:nowrap;">
+            <button onclick="addToCart(${p.id})" ${p.stock === 0 ? 'disabled' : ''}>+ Cart</button>
+            <button class="btn-amber" onclick="restock(${p.id}, 10)">+10</button>
+          </td>
+        </tr>
+      `).join('') || '<tr><td colspan="6" class="center">No matching items.</td></tr>';
+    }
+
+    async function loadInvoices() {
+      let rows = [];
+      if (USE_API) {
+        try {
+          const res = await fetch('/api/invoices');
+          rows = await res.json();
+        } catch {
+          rows = loadLocal('kirana_pos_invoices', []);
+        }
+      } else {
+        rows = loadLocal('kirana_pos_invoices', []);
+      }
+
+      document.getElementById('invoices-body').innerHTML = rows.map(r => `
+        <tr>
+          <td>#${r.id}</td>
+          <td>${r.customer_name}</td>
+          <td>${r.payment_mode}</td>
+          <td class="right">₹${fmt(r.grand_total)}</td>
+          <td class="center">${USE_API ? `<a href="/bill.html?id=${r.id}" target="_blank">Open</a>` : `<button class="btn-ghost" onclick="openLocalBill(${r.id})">View</button>`}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="5" class="center">No invoices yet.</td></tr>';
+    }
+
+    function openLocalBill(id) {
+      const rows = loadLocal('kirana_pos_invoices', []);
+      const inv = rows.find(r => r.id === id);
+      if (!inv) return;
+      const lines = (inv.items || []).map(i => `${i.emoji || '🛒'} ${i.name} x${i.qty} = ₹${fmt(i.line_total)}`).join('\n');
+      document.getElementById('msg').style.color = '#0f766e';
+      document.getElementById('msg').textContent = `Invoice #${inv.id} (${inv.payment_mode}) — Total: ₹${fmt(inv.grand_total)} | ${inv.created_at}`;
+    }
+
+    function addToCart(id) {
+      const prod = allProducts.find(p => p.id === id);
+      if (!prod) return;
+      const existing = cart.find(c => c.id === id);
+      if (existing) {
+        if (existing.qty >= prod.stock) {
+          document.getElementById('msg').textContent = `Max stock reached for ${prod.name}.`;
+          return;
+        }
+        existing.qty += 1;
+      } else {
+        cart.push({ id: prod.id, emoji: prod.emoji, name: prod.name, price: prod.price, gst_rate: prod.gst_rate, qty: 1 });
+      }
+      document.getElementById('msg').textContent = '';
+      renderCart();
+    }
+
+    function changeQty(id, delta) {
+      const prod = allProducts.find(p => p.id === id);
+      const item = cart.find(c => c.id === id);
+      if (!item) return;
+      const next = item.qty + delta;
+      if (next <= 0) cart = cart.filter(c => c.id !== id);
+      else if (prod && next <= prod.stock) item.qty = next;
+      renderCart();
+    }
+
+    function renderCart() {
+      let subtotal = 0, gstTotal = 0;
+      document.getElementById('cart-body').innerHTML = cart.map(c => {
+        const base = c.price * c.qty;
+        const gst = base * (c.gst_rate / 100);
+        subtotal += base;
+        gstTotal += gst;
+        return `
+          <tr>
+            <td>${c.emoji || '🛒'} ${c.name}</td>
+            <td class="center" style="white-space:nowrap;">
+              <button class="btn-ghost" onclick="changeQty(${c.id}, -1)">-</button>
+              <strong style="margin:0 6px;">${c.qty}</strong>
+              <button class="btn-ghost" onclick="changeQty(${c.id}, 1)">+</button>
+            </td>
+            <td class="right">₹${fmt(base + gst)}</td>
+            <td class="center"><button class="btn-red" onclick="changeQty(${c.id}, -999)">x</button></td>
+          </tr>
+        `;
+      }).join('') || '<tr><td colspan="4" class="center">Cart is empty.</td></tr>';
+
+      const cgst = gstTotal / 2;
+      const sgst = gstTotal - cgst;
+      document.getElementById('subtotal').textContent = fmt(subtotal);
+      document.getElementById('cgst').textContent = fmt(cgst);
+      document.getElementById('sgst').textContent = fmt(sgst);
+      document.getElementById('grand').textContent = fmt(subtotal + gstTotal);
+    }
+
+    async function restock(id, qty) {
+      if (USE_API) {
+        try {
+          const res = await fetch('/api/restock', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id, qty })
+          });
+          if (res.ok) return loadProducts();
+        } catch {}
+      }
+      const list = loadLocal('kirana_pos_products', SEED_PRODUCTS);
+      const prod = list.find(p => p.id === id);
+      if (prod) {
+        prod.stock += qty;
+        saveLocal('kirana_pos_products', list);
+      }
+      loadProducts();
+    }
+
+    async function addProduct() {
+      const payload = {
+        emoji: document.getElementById('p-emoji').value.trim() || '🛒',
+        name: document.getElementById('p-name').value.trim(),
+        category: document.getElementById('p-cat').value.trim() || 'Staples',
+        price: Number(document.getElementById('p-price').value),
+        gst_rate: Number(document.getElementById('p-gst').value),
+        stock: Number(document.getElementById('p-stock').value)
+      };
+
+      if (!payload.name || isNaN(payload.price) || payload.price < 0 || isNaN(payload.stock) || payload.stock < 0) {
+        document.getElementById('msg').style.color = '#dc2626';
+        document.getElementById('msg').textContent = 'Check name, price, stock, or GST slab.';
+        return;
+      }
+
+      if (USE_API) {
+        try {
+          const res = await fetch('/api/products', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            document.getElementById('msg').style.color = '#dc2626';
+            document.getElementById('msg').textContent = data.error || 'Could not add product.';
+            return;
+          }
+          document.getElementById('p-emoji').value = '🛒';
+          document.getElementById('p-name').value = '';
+          document.getElementById('p-price').value = '';
+          document.getElementById('msg').textContent = '';
+          return loadProducts();
+        } catch {}
+      }
+
+      const list = loadLocal('kirana_pos_products', SEED_PRODUCTS);
+      if (list.some(p => p.name.toLowerCase() === payload.name.toLowerCase())) {
+        document.getElementById('msg').style.color = '#dc2626';
+        document.getElementById('msg').textContent = 'Product already exists.';
+        return;
+      }
+      const nextId = list.length ? Math.max(...list.map(p => p.id)) + 1 : 1;
+      list.push({ id: nextId, ...payload });
+      saveLocal('kirana_pos_products', list);
+      document.getElementById('p-emoji').value = '🛒';
+      document.getElementById('p-name').value = '';
+      document.getElementById('p-price').value = '';
+      document.getElementById('msg').textContent = '';
+      loadProducts();
+    }
+
+    async function checkout() {
+      if (!cart.length) {
+        document.getElementById('msg').style.color = '#dc2626';
+        document.getElementById('msg').textContent = 'Add at least one item to the cart.';
+        return;
+      }
+      const customer_name = document.getElementById('customer').value.trim() || 'Walk-in Customer';
+      const payment_mode = document.getElementById('payment-mode').value || 'Cash';
+
+      if (USE_API) {
+        try {
+          const res = await fetch('/api/checkout', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              customer_name,
+              payment_mode,
+              items: cart.map(c => ({ id: c.id, qty: c.qty }))
+            })
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            document.getElementById('msg').style.color = '#dc2626';
+            document.getElementById('msg').textContent = data.error || 'Checkout failed.';
+            return;
+          }
+          document.getElementById('msg').textContent = '';
+          cart = [];
+          renderCart();
+          await Promise.all([loadProducts(), loadInvoices()]);
+          window.open(`/bill.html?id=${data.invoice_id}`, '_blank');
+          return;
+        } catch {}
+      }
+
+      // Offline / Preview fallback checkout
+      const list = loadLocal('kirana_pos_products', SEED_PRODUCTS);
+      let subtotal = 0, gstTotal = 0;
+      const items = [];
+      for (const c of cart) {
+        const prod = list.find(p => p.id === c.id);
+        if (!prod || prod.stock < c.qty) {
+          document.getElementById('msg').style.color = '#dc2626';
+          document.getElementById('msg').textContent = `Insufficient stock for ${c.name}.`;
+          return;
+        }
+        prod.stock -= c.qty;
+        const base = prod.price * c.qty;
+        const gst = base * (prod.gst_rate / 100);
+        subtotal += base;
+        gstTotal += gst;
+        items.push({ ...c, line_total: base + gst });
+      }
+      saveLocal('kirana_pos_products', list);
+
+      const invs = loadLocal('kirana_pos_invoices', []);
+      const nextId = invs.length ? Math.max(...invs.map(i => i.id)) + 1 : 1;
+      const cgst = gstTotal / 2;
+      const sgst = gstTotal - cgst;
+      const newInv = {
+        id: nextId,
+        customer_name,
+        payment_mode,
+        created_at: getISTTimestamp() + ' IST',
+        subtotal,
+        cgst_total: cgst,
+        sgst_total: sgst,
+        gst_total: gstTotal,
+        grand_total: subtotal + gstTotal,
+        items
+      };
+      invs.unshift(newInv);
+      saveLocal('kirana_pos_invoices', invs);
+
+      cart = [];
+      renderCart();
+      await Promise.all([loadProducts(), loadInvoices()]);
+      openLocalBill(nextId);
+    }
+
+    loadProducts();
+    loadInvoices();
+    renderCart();
+  </script>
+</body>
+</html>
